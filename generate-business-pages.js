@@ -1135,6 +1135,42 @@ async function main() {
   // Guard: if the fetch came back much smaller than the folder, something is wrong with
   // the fetch, not with the folder, so remove nothing.
   const current = new Set(businesses.filter(b => b._slug).map(b => `${b._slug}.html`));
+
+  // Renamed businesses: slug_redirects.json maps an OLD slug to the business id. The old
+  // URL is already indexed and linked, so instead of letting the orphan pass below
+  // delete it, it becomes a redirect stub pointing at the business's current page.
+  // GitHub Pages has no server-side redirects, so this is a meta refresh plus canonical.
+  // Add an entry whenever a business_name changes (e.g. an approved rebrand). An entry
+  // whose id is no longer listed is skipped, and its old page is removed as an orphan.
+  let redirects = {};
+  try { redirects = JSON.parse(fs.readFileSync(path.join(__dirname, "slug_redirects.json"), "utf8")); }
+  catch { /* no redirects file */ }
+  const slugById = new Map(businesses.filter(b => b._slug).map(b => [b.id, b._slug]));
+  let redirected = 0;
+  for (const [oldSlug, id] of Object.entries(redirects)) {
+    const target = slugById.get(id);
+    if (!target || target === oldSlug || current.has(`${oldSlug}.html`)) continue;
+    const url = `${SITE_URL}/businesses/${target}`;
+    const stub = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moved | The People's Ledger</title>
+<meta name="robots" content="noindex">
+<link rel="canonical" href="${url}">
+<meta http-equiv="refresh" content="0; url=${url}">
+<script>location.replace(${JSON.stringify(url)});</script>
+</head>
+<body style="background:#1a1a1a;color:#fff;font-family:Arial,sans-serif;padding:2rem">
+<p>This business has a new name. <a href="${url}" style="color:#FFD700">Continue to its page</a>.</p>
+</body>
+</html>
+`;
+    if (writeIfChanged(path.join(OUT_DIR, `${oldSlug}.html`), stub)) redirected++;
+    current.add(`${oldSlug}.html`);
+  }
+  if (redirected) console.log(`  ${redirected} redirect page(s) written for renamed businesses.`);
+
   const onDisk = fs.readdirSync(OUT_DIR).filter(f => f.endsWith(".html"));
   const orphans = onDisk.filter(f => !current.has(f));
   if (orphans.length && current.size < onDisk.length * 0.9) {
