@@ -6,10 +6,12 @@ install_pending_alert.ps1). Each run makes one small request to Supabase and exi
 
 Each pending submission alerts once. The IDs already announced are kept in
 data/.notify_pending_state.json (data/ is gitignored); approving or rejecting a submission
-drops it from that list. Clicking the notification opens admin.html.
+drops it from that list. When it shows a notification it also starts admin_server.py in the
+background (a no-op if it is already running), so clicking the notification opens the
+admin page at http://127.0.0.1:8765/.
 
-Reads SUPABASE_URL and the service-role key out of admin.html, same as backup_supabase.py,
-so the key lives in exactly one place on disk. The anon key cannot read submissions.
+Reads SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY from .env, like the pipeline scripts.
+The publishable key cannot read submissions.
 
 Failures are appended to data/notify_pending.log; nothing is shown on screen for them.
 
@@ -21,7 +23,8 @@ param([switch]$Test)
 $ErrorActionPreference = 'Stop'
 
 $BaseDir   = $PSScriptRoot
-$AdminFile = Join-Path $BaseDir 'admin.html'
+$EnvFile   = Join-Path $BaseDir '.env'
+$AdminUrl  = 'http://127.0.0.1:8765/'
 $DataDir   = Join-Path $BaseDir 'data'
 $StateFile = Join-Path $DataDir '.notify_pending_state.json'
 $LogFile   = Join-Path $DataDir 'notify_pending.log'
@@ -34,14 +37,27 @@ function Write-Log($msg) {
     Add-Content -Path $LogFile -Value ("{0}  {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg) -Encoding utf8
 }
 
+function Get-EnvValue($name) {
+    $line = Get-Content -Path $EnvFile -Encoding utf8 | Where-Object { $_ -match "^\s*$name\s*=" } | Select-Object -First 1
+    if ($line) { return ($line -split '=', 2)[1].Trim().Trim('"').Trim("'") }
+}
+
+function Start-AdminServer {
+    # The launcher exits at once if it is already running, so starting it again is harmless.
+    $pythonw = (Get-Command pythonw -ErrorAction SilentlyContinue).Source
+    if (-not $pythonw) { Write-Log 'pythonw not found on PATH; the admin page link will not work until you run admin_server.py'; return }
+    Start-Process -FilePath $pythonw -ArgumentList "`"$(Join-Path $BaseDir 'admin_server.py')`" --no-open" -WorkingDirectory $BaseDir -WindowStyle Hidden
+}
+
 function Show-Toast($title, $body) {
+    Start-AdminServer
     [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
     [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
 
     # Business names are submitter-controlled text, so they must be XML-escaped.
     $t = [System.Security.SecurityElement]::Escape($title)
     $b = [System.Security.SecurityElement]::Escape($body)
-    $launch = [System.Security.SecurityElement]::Escape(([System.Uri]$AdminFile).AbsoluteUri)
+    $launch = [System.Security.SecurityElement]::Escape($AdminUrl)
 
     $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
     $xml.LoadXml(@"
@@ -63,17 +79,19 @@ try {
         return
     }
 
-    if (-not (Test-Path $AdminFile)) { throw "admin.html not found at $AdminFile" }
-    $html = Get-Content -Path $AdminFile -Raw -Encoding utf8
-    $url = [regex]::Match($html, 'SUPABASE_URL\s*=\s*"([^"]+)"').Groups[1].Value
-    $key = [regex]::Match($html, 'SUPABASE_ADMIN_KEY\s*=\s*"([^"]+)"').Groups[1].Value
-    if (-not $url -or -not $key) { throw 'Could not parse SUPABASE_URL / SUPABASE_ADMIN_KEY from admin.html' }
+    if (-not (Test-Path $EnvFile)) { throw ".env not found at $EnvFile" }
+    $url = Get-EnvValue 'SUPABASE_URL'
+    $key = Get-EnvValue 'SUPABASE_SERVICE_ROLE_KEY'
+    if (-not $url -or -not $key) { throw 'Could not read SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY from .env' }
+    $url = $url.TrimEnd('/')
 
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     # PowerShell 5.1's Invoke-RestMethod hands back a JSON array as ONE object, so an empty
     # result wrapped in @() becomes a one-item list holding an empty array -- which reads as a
     # nameless pending submission. Piping through ForEach-Object unrolls it properly.
-    $pending = @(Invoke-RestMethod -TimeoutSec 30 `
+    # PowerShell's default User-Agent starts with "Mozilla/5.0", which Supabase treats as a
+    # browser and answers with 401 for a secret key.
+    $pending = @(Invoke-RestMethod -TimeoutSec 30 -UserAgent 'PeoplesLedger-notify' `
         -Uri "$url/rest/v1/submissions?status=eq.pending&select=id,business_name,submission_type&order=submitted_at.asc" `
         -Headers @{ apikey = $key; Authorization = "Bearer $key" } | ForEach-Object { $_ })
 

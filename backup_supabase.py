@@ -13,9 +13,9 @@ Run it before any schema/RLS/grant change, and on a schedule if you can.
 
     python backup_supabase.py
 
-Reads SUPABASE_URL and the service role key straight out of admin.html so the key lives
-in exactly one place on disk. admin.html is gitignored; so is backups/. Neither this
-script nor its output should ever contain a hardcoded key.
+Reads SUPABASE_URL and the service-role secret key from .env (through pipeline/common.py),
+like every pipeline script. .env is gitignored; so is backups/. Neither this script nor
+its output should ever contain a hardcoded key.
 
 Output: backups/YYYY-MM-DD_HHMMSS/<table>.json, one file per table, plus manifest.json.
 The dump is the full row set including pending submissions and submitter emails, so treat
@@ -44,8 +44,10 @@ from datetime import datetime
 from pathlib import Path
 
 BASE_DIR = Path(__file__).parent
-ADMIN_FILE = BASE_DIR / "admin.html"
 BACKUP_ROOT = BASE_DIR / "backups"
+
+sys.path.insert(0, str(BASE_DIR / "pipeline"))
+from common import require_service_credentials  # noqa: E402
 
 # Every table the admin panel touches. Add here if a new table is introduced.
 TABLES = ["businesses", "submissions"]
@@ -57,35 +59,11 @@ PAGE_SIZE = 1000
 
 
 def read_config():
-    """Pull SUPABASE_URL and the service role key out of admin.html."""
-    if not ADMIN_FILE.exists():
-        sys.exit(f"admin.html not found at {ADMIN_FILE}. It is gitignored -- restore your local copy.")
-
-    text = ADMIN_FILE.read_text(encoding="utf-8")
-    url = re.search(r'SUPABASE_URL\s*=\s*"([^"]+)"', text)
-    key = re.search(r'SUPABASE_ADMIN_KEY\s*=\s*"([^"]+)"', text)
-
-    if not url or not key:
-        sys.exit("Could not parse SUPABASE_URL / SUPABASE_ADMIN_KEY from admin.html.")
-
-    # The service role key is required: the anon key cannot read pending submissions
-    # (no anon SELECT policy), so an anon-key backup would silently omit the queue.
-    if "service_role" not in _jwt_role(key.group(1)):
-        sys.exit("The key in SUPABASE_ADMIN_KEY is not a service_role key -- backup would be incomplete.")
-
-    return url.group(1).rstrip("/"), key.group(1)
-
-
-def _jwt_role(token):
-    """Best-effort role extraction from an unverified JWT payload, for the sanity check above."""
-    try:
-        import base64
-
-        payload = token.split(".")[1]
-        payload += "=" * (-len(payload) % 4)
-        return json.loads(base64.urlsafe_b64decode(payload)).get("role", "")
-    except Exception:
-        return ""
+    """SUPABASE_URL and the service-role secret key from .env. The publishable key cannot
+    read pending submissions (no anon SELECT policy), so a backup made with it would
+    silently omit the queue; require_service_credentials refuses to run without the
+    secret key."""
+    return require_service_credentials("backs up every table, including pending submissions")
 
 
 def fetch_table(url, key, table):
