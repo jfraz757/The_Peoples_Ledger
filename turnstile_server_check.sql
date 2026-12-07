@@ -116,6 +116,7 @@ select
 
 
 -- ─── STEP 2: run only AFTER the forms use submit_listing and a real test submission works ───
+-- (Steps 1 and 2 applied 2026-12-07; a direct POST to /rest/v1/submissions now returns 401 / 42501.)
 -- Closes the direct route, so every submission must pass Turnstile on the server.
 --
 --   revoke insert on public.submissions from anon, authenticated;

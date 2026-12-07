@@ -33,7 +33,7 @@ Current live state (2026-07-29): status `Active` 943 / `No Website` 224 / `Inact
 **Font:** Google Fonts (Michroma — display only; Arial for body)
 **Favicon lookup:** Google Favicon API
 **Analytics:** Cloudflare Web Analytics (automatic mode — zone is Cloudflare-proxied, no code required) + Microsoft Clarity (session recordings/heatmaps, project ID `xr6q4yw2ld`). Clarity snippet is in `index.html`, `about.html`, and every generated `businesses/*.html` page (baked into the `generate-business-pages.js` template, so it survives regeneration) — everything except `admin.html`. Added July 2026.
-**Bot protection:** Cloudflare Turnstile (widget "Website forms", Managed mode, site key `0x4AAAAAAGkviwfohdcA5q0w`, shared with candidatevoice.org) on both submission forms in `index.html`. Browser-side check only; see Section 7.
+**Bot protection:** Cloudflare Turnstile (widget "Website forms", Managed mode, site key `0x4AAAAAAGkviwfohdcA5q0w`, shared with candidatevoice.org) on both submission forms in `index.html`, **verified on the server** by the `submit_listing` function (Section 7). The widget's secret key is in Supabase Vault as `turnstile_secret_key`, never in the repo.
 **Content-Security-Policy (December 2026):** a `<meta>` policy on `index.html`, `about.html`, `404.html` and both page templates in `generate-business-pages.js`, built from what the live site actually loads: Supabase, Google Fonts, Google favicons (which redirect to `*.gstatic.com`), Clarity (`*.clarity.ms`, `c.bing.com`), Cloudflare Web Analytics (`static.cloudflareinsights.com`, `cloudflareinsights.com`), plus Turnstile (`challenges.cloudflare.com`) on the homepage only. `connect-src` must keep `'self'`: the homepage fetches `businesses/slugs.json`. **Any new outside source must be added to all five policies** or it is silently blocked.
 
 **Supabase credentials (hardcoded in index.html and about.html — intentional):**
@@ -236,7 +236,7 @@ Returns the closest business names by `word_similarity` (rebuilt June 2026 to ma
 ```
 User fills form (index.html modal — "Add a Business" or "Submit a Correction")
         ↓
-POST to /rest/v1/submissions
+POST to /rest/v1/rpc/submit_listing  (Turnstile verified with Cloudflare, then inserted as pending)
   submission_type: "new" OR "update"
   status: "pending"
         ↓
@@ -426,7 +426,7 @@ The entire public-facing product lives here. Features:
 - **Pagination:** 24 records per page, total count from `total_count` field on RPC results
 - **Export:** Full filtered results to CSV or JSON — calls `/rest/v1/businesses` directly with current filters, not the RPC
 - **Submit modal:** Two-tab form — "Add a Business" (full profile) and "Submit a Correction" (business name + free text notes). Both post to `/rest/v1/submissions`
-- **Turnstile on both tabs (December 2026):** widgets `#turnstile-new` and `#turnstile-update`; `submitNew()`/`submitUpdate()` refuse to post without a token and reset the widget after each attempt. The token is not verified server-side, so a script posting directly to `/rest/v1/submissions` with the publishable key still bypasses it. Real enforcement needs an Edge Function that calls Cloudflare's siteverify with the widget's secret key (kept in the Cloudflare dashboard, never in the repo).
+- **Turnstile on both tabs (December 2026):** widgets `#turnstile-new` and `#turnstile-update`; `submitNew()`/`submitUpdate()` refuse to post without a token and reset the widget after each attempt. **Server-side enforcement (December 2026):** both forms POST to `/rest/v1/rpc/submit_listing` with `{p: {...form fields}, turnstile_token}`. The function (`turnstile_server_check.sql`, SECURITY DEFINER) validates the payload, calls the internal `verify_turnstile()`, which POSTs to Cloudflare's siteverify through the `http` extension using the secret from Vault and rejects any token not issued for thepeoplesledger.net, and then inserts an explicit column list with `status = 'pending'`; `certification_type` can't be set. anon's direct INSERT on `submissions` is revoked, so this is the only way in. Errors come back as HTTP 400 with messages like `turnstile: verification failed ["invalid-input-response"]` (bad or reused token); `invalid-input-secret` would mean the Vault secret is wrong. Verified 2026-12-07: a fake token, a missing token and a missing name are all refused, a direct POST gets `42501`, and a real browser submission (test row #30) landed as pending.
 - **Live business count:** Fetched on page load from `businesses` table using `Prefer: count=exact`
 - **Mobile responsive** with hamburger nav drawer
 
@@ -612,7 +612,7 @@ The duplicate `.env` entry looks like the value being swapped by hand depending 
 
 The `submissions` table also has RLS. If you hit permission errors:
 - Public users reading `businesses` → SELECT policy required
-- Form submissions posting to `submissions` → INSERT policy required
+- Form submissions → since December 2026 they go through `submit_listing` (anon needs EXECUTE on it, not INSERT on the table; anon's INSERT was revoked)
 - Admin approving submissions and inserting into `businesses` → INSERT policy on `businesses` required
 - Admin marking submissions approved/rejected → UPDATE policy on `submissions` required
 
@@ -862,6 +862,8 @@ Two related idempotency fixes:
 **Admin launcher.** Supabase refuses `sb_secret_` keys from browsers, so admin.html can no longer hold a key. New `admin_server.py` serves it on 127.0.0.1:8765 and forwards `/rest/v1/` calls with the key from `.env`, gated by a per-launch token, a Host check and `X-Frame-Options: DENY`. `backup_supabase.py` and `notify_pending.ps1` now read the key from `.env` (the alert sends a non-browser User-Agent, since PowerShell's default "Mozilla/5.0" is refused) and the alert starts the launcher so its click opens the page.
 
 **CSP and Turnstile.** See Section 2. The first CSP (commit 19cfc22) blocked `slugs.json`, the favicon redirects, Clarity and Cloudflare analytics; it was caught in testing and replaced (575c0ab) before anything was pushed. Turnstile went live on both submission forms.
+
+**Server-side Turnstile.** Later the same day the browser-only check was made real: both forms submit through `submit_listing`, which verifies the token with Cloudflare from inside Postgres (`http` extension, secret in Vault) before inserting, and anon's direct INSERT on `submissions` was revoked. CandidateVoice got the same treatment for its four forms.
 
 **secret-guard.** Pre-commit and pre-push hooks in every repo on the PC scan for real `.env` values, known key formats, secret-looking assignments and `.env`-type files; a Claude Code hook in `~/.claude/settings.json` blocks `--no-verify`, `git add -A`/`.`/`-f`, `git commit -a` and `core.hooksPath` changes. `audit-report.html` (a private security audit) is gitignored.
 
