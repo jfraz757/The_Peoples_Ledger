@@ -28,3 +28,5 @@ __pycache__/
 
 # Local Claude Code settings (preview server config)
 .claude/
+# Private security audit report: never publish
+audit-report.html
