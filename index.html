@@ -1965,15 +1965,16 @@
     btn.disabled = true;
 
     try {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/submissions`, {
+      // submit_listing verifies the Turnstile token with Cloudflare before inserting
+      // (turnstile_server_check.sql); direct inserts into submissions are closed.
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_listing`, {
         method: "POST",
         headers: {
           apikey: SUPABASE_KEY,
           Authorization: `Bearer ${SUPABASE_KEY}`,
-          "Content-Type": "application/json",
-          Prefer: "return=minimal"
+          "Content-Type": "application/json"
         },
-        body: JSON.stringify({
+        body: JSON.stringify({ turnstile_token: turnstileToken, p: {
           submission_type:   "new",
           business_name:     name,
           address:           document.getElementById("new-address").value.trim() || null,
@@ -1986,9 +1987,8 @@
           // body (Louisville HRC / KY Transportation / KY Finance), never from a submitter.
           kentucky_based:    document.getElementById("new-ky").value || null,
           submitter_name:    sName,
-          submitter_email:   sEmail,
-          status:            "pending"
-        })
+          submitter_email:   sEmail
+        }})
       });
 
       if (!res.ok) throw new Error("Server returned " + res.status);
@@ -2048,15 +2048,14 @@
     btn.disabled = true;
 
     try {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/submissions`, {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/submit_listing`, {
         method: "POST",
         headers: {
           apikey: SUPABASE_KEY,
           Authorization: `Bearer ${SUPABASE_KEY}`,
-          "Content-Type": "application/json",
-          Prefer: "return=minimal"
+          "Content-Type": "application/json"
         },
-        body: JSON.stringify({
+        body: JSON.stringify({ turnstile_token: turnstileToken, p: {
           submission_type:    "update",
           business_name:      name,
           phone:              phone,
@@ -2069,9 +2068,8 @@
           kentucky_based:     ky,
           update_notes:       notes,
           submitter_name:     sName,
-          submitter_email:    sEmail,
-          status:             "pending"
-        })
+          submitter_email:    sEmail
+        }})
       });
 
       if (!res.ok) throw new Error("Server returned " + res.status);
