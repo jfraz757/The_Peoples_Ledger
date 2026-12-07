@@ -140,9 +140,11 @@ Copy `env.example` to `.env` in the repo root and fill in your keys:
 SERPAPI_KEY=your_serpapi_key_here
 ANTHROPIC_API_KEY=your_anthropic_key_here
 SUPABASE_URL=your_supabase_project_url
-SUPABASE_KEY=your_publishable_key            # read-only, same as index.html
-SUPABASE_SERVICE_ROLE_KEY=your_service_key   # writes; keep secret
+SUPABASE_KEY=your_publishable_key            # read-only, same as index.html (sb_publishable_...)
+SUPABASE_SERVICE_ROLE_KEY=your_secret_key    # writes; keep secret (sb_secret_...)
 ```
+
+The service key is a new-style Supabase **secret key** (`sb_secret_...`), created under Project Settings → API Keys. This project's legacy JWT keys (`anon`, `service_role`) are disabled. Supabase refuses a secret key sent from a browser, so only scripts and the local admin launcher use it.
 
 - SerpApi: [serpapi.com](https://serpapi.com), 100 free searches per month on the free tier
 - Anthropic: [console.anthropic.com](https://console.anthropic.com), pay-as-you-go
@@ -163,7 +165,10 @@ Open `index.html` in any browser, or visit the live site.
 
 **6. Review submissions (local only)**
 
-Open `admin.html` locally. It is gitignored and never pushed to GitHub.
+```
+python admin_server.py
+```
+This serves `admin.html` at `http://127.0.0.1:8765/` and adds the secret key to its calls, so the page itself holds no key. `admin.html` is gitignored and never pushed to GitHub. Opening the file directly only shows a reminder to use the launcher.
 
 ---
 
@@ -183,7 +188,8 @@ A full quarterly scrape is 612 SerpApi searches and makes no Claude calls (the M
 | Prepare, auto-settle, flag | `python pipeline/ledger.py prep` | After each scrape |
 | Upload, enrich, regenerate pages | `python pipeline/ledger.py publish` | After review |
 | Reconcile certification lists | `python pipeline/ledger.py certs` (dry run), then `reconcile_certifications.py --apply [--insert-new]` | Quarterly / as agencies refresh |
-| Publish approved submissions | `python pipeline/ledger.py publish-submissions` | After admin.html approvals |
+| Review submissions | `python admin_server.py` (opens the admin page) | When the pending alert fires |
+| Publish approved submissions | `python pipeline/ledger.py publish-submissions` | After admin approvals |
 | Fix buyblack URLs | `python pipeline/maintain.py --buyblack` | As needed |
 
 Step-by-step: `docs/maintenance_checklist.md`.
@@ -194,7 +200,13 @@ Step-by-step: `docs/maintenance_checklist.md`.
 
 API keys are loaded from a local `.env` file excluded from version control through `.gitignore`. Never commit your `.env`. The entire `data/` folder is gitignored as well, so no scraped records or caches reach the repo.
 
-The Supabase `businesses` table has Row Level Security enabled. Bulk uploads and admin inserts use the service role key, which is kept out of the repo. The admin panel, `admin.html`, is excluded from version control entirely and exists only on local machines.
+The Supabase `businesses` table has Row Level Security enabled. Bulk uploads and admin inserts use the service role key, which is kept out of the repo. The admin panel, `admin.html`, is excluded from version control entirely, exists only on local machines, and holds no key: `admin_server.py` serves it on 127.0.0.1 and adds the secret key to each call.
+
+**Key exposure, December 2026.** `.env` files were committed in the very first commit (June 2026), before `.gitignore` existed. History was later rewritten to drop them, but the repo is public, so the SerpApi, Anthropic and Supabase service keys were treated as leaked. All three were replaced on 2026-12-07, and this project's legacy Supabase JWT keys were disabled. Removing a file from tracking or rewriting history does not un-publish it: anything once pushed to a public repo must be rotated.
+
+**Secret scanning on every commit and push.** Each clone on the development PC has `pre-commit` and `pre-push` hooks (secret-guard, `C:\Users\jfraz\.secret-guard\`) that refuse any change containing a real value from `.env`, a known key format, a secret-looking assignment, or a `.env`-type file. GitHub push protection is on for the account as a second check. If a hook blocks a commit, remove the secret; do not bypass it with `--no-verify`.
+
+**Browser protections.** Every page carries a Content-Security-Policy that allows only the sources the site actually uses (Supabase, Google Fonts, Google favicons, Microsoft Clarity, Cloudflare Web Analytics, and Cloudflare Turnstile on the homepage). Adding a new outside script, image host or API means adding its domain to the policy in `index.html`, `about.html`, `404.html` and both templates in `generate-business-pages.js`, or the browser will block it. Both submission forms use Cloudflare Turnstile to stop automated spam. The check currently runs in the browser only, so a script posting straight to the Supabase API can still skip it; closing that gap needs a server-side token check (a Supabase Edge Function).
 
 The publishable key is intentionally present in `index.html` — the correct model for browser-facing Supabase applications. But that model only holds if the key's role is actually restricted, and **ours was not until July 2026.** This section previously described it as "a read-only publishable key"; in fact `anon` held `DELETE`, `TRUNCATE`, `UPDATE` and `INSERT` on both `businesses` and `submissions`, and the RLS policies were not blocking any of it. Anyone reading the page source could have deleted the entire directory or read every submitter's name and email.
 
@@ -207,7 +219,7 @@ select table_name, grantee, privilege_type from information_schema.table_privile
 where table_schema='public' and grantee in ('anon','authenticated');
 ```
 
-Database backups are written by `backup_supabase.py` to `backups/`, which is gitignored — the dump contains submitter names and email addresses. The free tier has no automatic backups. The "PeoplesLedger DB Backup" scheduled task runs it daily at 8:00 AM, and each successful run deletes backups older than 14 days, keeping the earliest backup of each month. The "Website Repos - External Drive Backup" task copies the repo, `backups/` included, to `D:\Website_Backups` at 8:30 AM; that copy never deletes old backups.
+Database backups are written by `backup_supabase.py` to `backups/`, which is gitignored — the dump contains submitter names and email addresses. The free tier has no automatic backups. The "PeoplesLedger DB Backup" scheduled task runs it daily at 9:00 AM, and each successful run deletes backups older than 14 days, keeping the earliest backup of each month. The "Website Repos - External Drive Backup" task copies the repo, `backups/` included, to `D:\Website_Backups` at 9:30 AM; that copy never deletes old backups.
 
 ---
 

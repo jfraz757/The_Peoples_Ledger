@@ -99,9 +99,13 @@ python pipeline/ledger.py maintain    # 7. dry-run health checks of the live tab
 
 ---
 
-## After approving a community submission (admin.html)
+## After approving a community submission (admin page)
 
-Approving a "new business" submission in admin.html inserts straight into
+Open the admin page with `python admin_server.py` (clicking the pending-submission
+notification starts it for you). Double-clicking `admin.html` no longer works: the
+page holds no key, and the launcher adds the secret key to its calls.
+
+Approving a "new business" submission in the admin page inserts straight into
 the live `businesses` table with no `industry` and whatever `services_products`
 text the submitter typed (often blank or thin). Run this after any batch of
 approvals so new submissions are actually discoverable:
@@ -165,7 +169,8 @@ python pipeline/upload_to_supabase.py             # 6. uploads only "Good to go"
 
 ## Quick Reminders
 
-- **Never push `admin.html` or `.env` to GitHub.** Both are gitignored.
+- **Never push `admin.html` or `.env` to GitHub.** Both are gitignored, and the secret-guard hooks refuse any commit or push containing a key. If a hook blocks you, remove the secret; never use `--no-verify`.
+- **Adding an outside script, image host, font or API?** Add its domain to the Content-Security-Policy in `index.html`, `about.html`, `404.html` and both templates in `generate-business-pages.js`, or browsers will block it. After any policy change, load the page locally and check the console (F12) for "Content Security Policy" errors.
 - **CSV files and the entire `data/` folder are gitignored.** They are working files only.
 - **Purge and cleanup scripts default to a dry run.** Nothing is deleted until you pass `--apply`.
 - **Service-role key needed** for `clean_addresses.py`, `purge_out_of_state.py`, and `upload_to_supabase.py`. The publishable key cannot write or delete.
