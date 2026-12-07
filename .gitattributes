@@ -1,0 +1,5 @@
+# Pages written by generate-business-pages.js. Marked generated so GitHub collapses them in
+# diffs and leaves them out of the repository's language stats.
+businesses/** linguist-generated=true
+directory/** linguist-generated=true
+sitemap.xml linguist-generated=true

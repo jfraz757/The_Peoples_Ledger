@@ -13,8 +13,9 @@
 //   git commit -m "Regenerate business SEO pages"
 //   git push
 
-const fs   = require("fs");
-const path = require("path");
+const fs     = require("fs");
+const path   = require("path");
+const crypto = require("crypto");
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
@@ -485,6 +486,12 @@ const BASE_CSS = `    *, *::before, *::after { box-sizing: border-box; margin: 0
     .dir-h1 { font-family: 'Michroma', sans-serif; color: #FFD700; font-size: 1.3rem; line-height: 1.4; letter-spacing: 0.03em; }
 `;
 
+// BASE_CSS is written once to assets/pages.css and every page links to it, instead of each
+// of ~2,600 pages carrying its own 8 KB copy. The ?v= hash changes whenever the CSS does, so
+// browsers fetch the new file rather than reusing a cached old one.
+const CSS_FILE = path.join(__dirname, "assets", "pages.css");
+const CSS_HREF = `/assets/pages.css?v=${crypto.createHash("sha256").update(BASE_CSS).digest("hex").slice(0, 10)}`;
+
 // Shared navigation and footer for every generated page.
 const NAV_HTML = `<nav class="nav">
   <a class="nav-brand" href="${SITE_URL}/">The People's Ledger</a>
@@ -690,8 +697,7 @@ function dirPageShell({ title, description, canonical, ld, body }) {
   <link rel="canonical" href="${canonical}" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Michroma&display=swap" rel="stylesheet" />
-  <style>
-${BASE_CSS}  </style>
+  <link rel="stylesheet" href="${CSS_HREF}" />
   ${ld.map(jsonLd).join("\n  ")}
 </head>
 <body>
@@ -916,8 +922,7 @@ function buildBusinessPage(biz, dir) {
   <link rel="canonical" href="${SITE_URL}/businesses/${slug}" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Michroma&display=swap" rel="stylesheet" />
-  <style>
-${BASE_CSS}  </style>
+  <link rel="stylesheet" href="${CSS_HREF}" />
   ${ld.map(jsonLd).join("\n  ")}
 </head>
 <body>
@@ -1102,6 +1107,8 @@ async function main() {
   const dir = buildDirectory(businesses);
 
   if (!fs.existsSync(OUT_DIR)) fs.mkdirSync(OUT_DIR);
+  fs.mkdirSync(path.dirname(CSS_FILE), { recursive: true });
+  if (writeIfChanged(CSS_FILE, BASE_CSS.replace(/^ {4}/gm, ""))) console.log(`  ${path.relative(__dirname, CSS_FILE)} written.`);
 
   let written = 0;
   let skipped = 0;

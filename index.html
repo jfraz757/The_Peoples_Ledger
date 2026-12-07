@@ -1692,7 +1692,7 @@
 
     const domain  = href ? (() => { try { return new URL(href).hostname; } catch(e) { return null; } })() : null;
     const favicon = domain
-      ? `<img src="https://www.google.com/s2/favicons?domain=${domain}&sz=32" alt="" class="card-favicon" onerror="this.style.display='none'" />`
+      ? `<img src="https://www.google.com/s2/favicons?domain=${domain}&sz=32" alt="" class="card-favicon" loading="lazy" decoding="async" onerror="this.style.display='none'" />`
       : `<div class="card-favicon-placeholder"></div>`;
 
     const address = b.address
@@ -2112,7 +2112,8 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function buildAcDropdown(matches, query, dropdownId, onSelect) {

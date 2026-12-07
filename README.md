@@ -130,7 +130,7 @@ cd The_Peoples_Ledger
 
 **2. Install dependencies**
 ```
-pip install requests beautifulsoup4 pandas anthropic google-search-results python-dotenv supabase rapidfuzz openpyxl dtale
+python -m pip install -r requirements.txt
 ```
 
 **3. Configure API keys**
