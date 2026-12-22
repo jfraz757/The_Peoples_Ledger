@@ -25,7 +25,7 @@ If the work is too political, it is because it is too honest.
 
 A full-stack directory of underrepresented businesses in Kentucky: a live, searchable, public-facing database built on open-source tooling and community data. It is designed to operate independently of government certification systems, which were never built to serve everyday consumers in the first place.
 
-The directory currently lists **2,248** verified, deduplicated businesses spanning 23 industry categories and 10 ownership types (count verified against the live site 2026-10-07). Another 129 rows are kept in the table but hidden from the public site because nothing yet shows who owns them; see `hide_unevidenced_listings.sql`. It is live, searchable, and exportable by anyone.
+The directory lists more than 2,000 verified, deduplicated businesses spanning 23 industry categories and 10 ownership types. The homepage and About page show the current count, read live from the database. Rows with nothing yet showing who owns them stay in the table but are hidden from the public site; see `hide_unevidenced_listings.sql`. It is live, searchable, and exportable by anyone.
 
 ---
 

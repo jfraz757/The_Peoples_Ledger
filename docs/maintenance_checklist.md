@@ -82,16 +82,63 @@ python pipeline/ledger.py maintain    # 7. dry-run health checks of the live tab
 | certs | Dry run: how many certifications would be backfilled, how many certified businesses would be added. Then `reconcile_certifications.py --apply [--insert-new]`. | Free |
 | maintain | Reports stray N/A addresses, out-of-state rows and duplicates. Nothing changes until you run the individual script with `--apply`. | Free |
 
+### What each step does, and why the order matters
+
+There are two phases. **Phase 1** cleans a CSV before you review it and before anything is
+uploaded. **Phase 2** checks the live table afterwards and is a safety net for whatever got
+through. `clean_addresses.py`, `purge_out_of_state.py` and `dedupe_live.py` belong to Phase 2
+because they work on uploaded rows; they can't run before your review.
+
+**Phase 1**
+
+- **`new-cycle`** records the manual drops from last cycle's `businesses_prepared.csv`, then
+  archives it. Without this the scraper resumes the finished cycle: every search is already
+  marked done, so it spends nothing and finds nothing.
+- **`scrape`** runs `scrape.py`, which drops chains, out-of-state addresses and businesses
+  already in the directory using `prepare.py`'s own functions, so they never reach the CSV.
+  To expand ethnic retail as well, run Lane 1b (below) before `prep`.
+- **`prep`** runs three scripts:
+  - `prepare.py` drops chains, out-of-state rows, already-live businesses (skip-known) and
+    anything on your denylist, then merges near-duplicates (exact name, and fuzzy names that
+    share a phone or website). Rows with no address go to "Needs review".
+  - `resolve_review.py` settles the no-address rows: it looks up each business's real website
+    (even when the listed link is a listicle or aggregator), reads the address, promotes
+    Kentucky businesses and drops out-of-state ones.
+  - `flag_review.py` adds a "Review Flag" column and moves anything serious (national brand,
+    likely duplicate of a live row, unverified ownership, no Kentucky signal) into "Needs
+    review" so it can't upload unexamined.
+- **Your review:** open `data/businesses_prepared.csv` and filter to "Needs review". Set the
+  good ones to "Good to go" and the rest to "Dropped". Dropped rows are recorded to
+  `data/denylist.csv` by the next `prepare.py`, by the upload, or by `new-cycle`, whichever
+  comes first, so they never come back.
+- **`publish`** runs `upload_to_supabase.py`, `enrich.py`, then `generate-business-pages.js`.
+  It uploads only the "Good to go" rows and archives the consumed files.
+
+**Phase 2**
+
+```bash
+python pipeline/ledger.py certs                                   # Lane 2, dry run
+python pipeline/reconcile_certifications.py --apply               # backfill labels
+python pipeline/reconcile_certifications.py --apply --insert-new  # also add businesses
+
+python pipeline/ledger.py maintain                                # all three, dry run
+python pipeline/clean_addresses.py --apply                        # then apply the ones you agree with
+python pipeline/purge_out_of_state.py --apply
+python pipeline/dedupe_live.py --apply
+```
+
+After `--insert-new`, run `python pipeline/enrich.py` so the new businesses get an industry and
+a description.
+
 ### Finish
 
 - [ ] Apply any health-check fixes you agree with (`--apply` on the individual script), then `node generate-business-pages.js`
 - [ ] Spot-check new records in the Supabase dashboard
 - [ ] If any **new industry categories** were added, update the hardcoded industry pills in `index.html`
-- [ ] Update the record count in `README.md` and Section 1 of the Technical Reference
 - [ ] Test locally, then commit and push:
   ```bash
   python -m http.server 8080 --bind 127.0.0.1   # open a business page, check the F12 console
-  git add businesses/ directory/ sitemap.xml index.html README.md docs/PeoplesLedger_Technical_Reference.md   # by name, never "everything"
+  git add businesses/ directory/ sitemap.xml   # plus index.html if you changed it; by name, never "everything"
   git diff --cached --stat     # only the files you expect?
   git commit -m "Quarterly refresh"
   git push
@@ -179,18 +226,3 @@ python pipeline/upload_to_supabase.py             # 6. uploads only "Good to go"
 - **If the `businesses` schema changes**, update the `search_businesses` and `suggest_search` RPC functions in Supabase. They are not auto-updated.
 - **After any data change, regenerate the static pages**: `node generate-business-pages.js`, then push.
 - **Always test locally** before pushing: `python -m http.server 8080 --bind 127.0.0.1` from the repo root, then open `http://localhost:8080/index.html`.
-
----
-
-## Routine batch (the simple path)
-
-The quarterly steps above are the routine path. In short:
-
-```bash
-python pipeline/ledger.py new-cycle
-python pipeline/ledger.py scrape
-python pipeline/ledger.py prep       # stops for your review
-python pipeline/ledger.py publish
-```
-
-Full map in `docs/order_of_operations.md`.

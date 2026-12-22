@@ -170,8 +170,7 @@ def publish():
     generate_pages()
     done("Uploaded, enriched and pages regenerated.",
          "  1. Check it locally:  python -m http.server 8080 --bind 127.0.0.1   (open http://localhost:8080)",
-         f"  2. git add {' '.join(PAGE_PATHS)} && git commit -m \"Quarterly refresh\" && git push",
-         "  3. Update the record count in README.md and the technical reference.")
+         f"  2. git add {' '.join(PAGE_PATHS)} && git commit -m \"Quarterly refresh\" && git push")
 
 
 def certs():

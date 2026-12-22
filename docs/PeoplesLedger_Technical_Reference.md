@@ -8,13 +8,13 @@
 
 The People's Ledger is a free, public, searchable directory of underrepresented businesses in Kentucky. It was built to serve everyday consumers — not procurement officers — filling a gap that supplier diversity programs were never designed to address.
 
-**Record count: 2,391** (verified against the live table 2026-10-05). The figure was documented as 1,794 for a month after the out-of-state purge dropped it; Section 12 and `README.md` carried the same stale number. **When the count changes, update it in all three places or none of them will be trustworthy.** Get the real number with:
+**Record count:** don't type it into any document. Typed counts went stale three times in 2026. The homepage and About page read the public count live. For the full table, including rows hidden for lack of ownership evidence, count the newest backup:
 
 ```bash
-python -c "import json;print(len(json.load(open('backups/<latest>/businesses.json',encoding='utf-8'))))"
+python -c "import json,glob;p=sorted(glob.glob('backups/*/businesses.json'))[-1];print(p,len(json.load(open(p,encoding='utf-8'))))"
 ```
 
-Current live state (2026-07-29): status `Active` 943 / `No Website` 224 / `Inactive` 184 / null 92 · `certification_type` populated on 116, blank on 1,327 · `industry` and `services_products` complete on all 1,443 · 95 rows have no address.
+Counts inside dated history entries below are what was true that day; leave them alone.
 
 **Live URL:** thepeoplesledger.net
 **GitHub Repo:** github.com/jfraz757/The_Peoples_Ledger
@@ -61,7 +61,7 @@ The_Peoples_Ledger/
 ├── README.md                   # Project overview + runbook (committed)
 ├── .gitignore                  # Excludes .env, admin.html, data/, backups/
 ├── generate-business-pages.js  # Builds the static /businesses/ SEO pages
-├── businesses/                 # 1,443 generated pages + sitemap.xml (committed)
+├── businesses/                 # Generated page per public business (committed)
 │
 ├── backup_supabase.py          # Dumps all tables to backups/<timestamp>/ as JSON (July 2026)
 ├── install_monthly_links.ps1   # Scheduled task: monthly link check + page push on the 1st
@@ -107,8 +107,7 @@ The_Peoples_Ledger/
 │
 ├── docs/
 │   ├── PeoplesLedger_Technical_Reference.md   # This file
-│   ├── maintenance_checklist.md       # Monthly / quarterly runbook
-│   └── order_of_operations.md         # Phase 1 (CSV) vs Phase 2 (live table) ordering
+│   └── maintenance_checklist.md       # The one runbook: monthly, quarterly, as needed, and what each step does
 │   #  The two .sh wrappers were removed in October 2026: both hardcoded a Python path
 │   #  that no longer existed. pipeline/ledger.py replaces them.
 │
@@ -1026,6 +1025,6 @@ A round of changes aimed at one goal: the review pile should contain only genuin
 
 **ledger.py** (new) is a thin orchestrator so the routine path is one command per phase: `prep` (prepare + resolve_review, then stop for review), `publish` (upload + enrich --industries + enrich --services), `maintain` (dry-run health checks). Discovery and destructive cleaners stay separate on purpose.
 
-**docs/order_of_operations.md** (new) maps the two phases: pre-upload cleaners run on the CSV (prepare, resolve_review); post-upload cleaners run on the live table (clean_addresses, purge_out_of_state, dedupe_live, maintain) and cannot run before review.
+**docs/order_of_operations.md** (new; merged into `docs/maintenance_checklist.md` in December 2026) maps the two phases: pre-upload cleaners run on the CSV (prepare, resolve_review); post-upload cleaners run on the live table (clean_addresses, purge_out_of_state, dedupe_live, maintain) and cannot run before review.
 
 **Known data issue (open).** The first category-lane upload included ownership-label errors where Arabic, Persian, and African businesses were tagged Latine or Asian, because the taxonomy has no Middle Eastern or distinct African bucket. Affected live pages include al-madina-market, al-nahrain-supermarket, arabic-market, damascus-delicacies, sahara-international-grocery, parisa-international-supermarket, sam-s-halal-market-and-butcher, karibu-international-market, asafo-international-market, owensboro-international-african-market, safari-international-grocery-store, united-african-market. Fix minority_type in Supabase and regenerate those pages.
