@@ -77,7 +77,7 @@ python pipeline/dedupe_live.py --apply
 
 # then publish
 node generate-business-pages.js
-git add -A && git commit -m "..." && git push
+git add businesses/ directory/ sitemap.xml && git commit -m "..." && git push
 ```
 
 Lane 2 (certifications) runs against the live table too:

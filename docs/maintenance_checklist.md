@@ -90,8 +90,9 @@ python pipeline/ledger.py maintain    # 7. dry-run health checks of the live tab
 - [ ] Update the record count in `README.md` and Section 1 of the Technical Reference
 - [ ] Test locally, then commit and push:
   ```bash
-  python -m http.server 8080   # open a business page, check the F12 console
-  git add -A
+  python -m http.server 8080 --bind 127.0.0.1   # open a business page, check the F12 console
+  git add businesses/ directory/ sitemap.xml index.html README.md docs/PeoplesLedger_Technical_Reference.md   # by name, never "everything"
+  git diff --cached --stat     # only the files you expect?
   git commit -m "Quarterly refresh"
   git push
   ```
@@ -177,7 +178,7 @@ python pipeline/upload_to_supabase.py             # 6. uploads only "Good to go"
 - **If you add a new industry category**, update both `pipeline/enrich.py` AND the hardcoded pills in `index.html`.
 - **If the `businesses` schema changes**, update the `search_businesses` and `suggest_search` RPC functions in Supabase. They are not auto-updated.
 - **After any data change, regenerate the static pages**: `node generate-business-pages.js`, then push.
-- **Always test locally** before pushing: `python -m http.server 8080` from the repo root, then open `http://localhost:8080/index.html`.
+- **Always test locally** before pushing: `python -m http.server 8080 --bind 127.0.0.1` from the repo root, then open `http://localhost:8080/index.html`.
 
 ---
 

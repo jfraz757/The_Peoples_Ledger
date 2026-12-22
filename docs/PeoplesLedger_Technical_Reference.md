@@ -744,7 +744,7 @@ git push
 
 The version on GitHub is the source of truth. If your local copy and the repo diverge, the repo wins.
 
-**Before pushing any update to the live site**, always test locally first: run `python -m http.server 8080` from the repo root, open `http://localhost:8080/[changed-file].html`, verify visually at desktop and mobile width, and check browser console (F12) for errors. No exceptions.
+**Before pushing any update to the live site**, always test locally first: run `python -m http.server 8080 --bind 127.0.0.1` from the repo root, open `http://localhost:8080/[changed-file].html`, verify visually at desktop and mobile width, and check browser console (F12) for errors. No exceptions.
 
 ---
 

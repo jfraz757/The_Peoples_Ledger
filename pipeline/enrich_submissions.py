@@ -187,7 +187,7 @@ def main():
 
     print("\nReminder: this only fills industry/services. Still run:")
     print("    node generate-business-pages.js")
-    print('    git add -A && git commit -m "Publish new submissions" && git push')
+    print('    git add businesses/ directory/ sitemap.xml && git commit -m "Publish new submissions" && git push')
 
 
 if __name__ == "__main__":

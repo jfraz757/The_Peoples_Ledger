@@ -103,7 +103,7 @@ def monthly():
     if branch != "main":
         done(f"On branch '{branch}', not main -- pages regenerated but NOT committed or pushed.")
         return
-    git("add", "-A", "--", *PAGE_PATHS)
+    git("add", "--", *PAGE_PATHS)
     if git("diff", "--cached", "--quiet", "--", *PAGE_PATHS).returncode == 0:
         done("No page changes this month. Nothing to commit.")
         return
@@ -169,8 +169,8 @@ def publish():
     run("enrich.py", "--services", label="Fill missing service descriptions (Claude)")
     generate_pages()
     done("Uploaded, enriched and pages regenerated.",
-         "  1. Check it locally:  python -m http.server 8080   (open http://localhost:8080)",
-         "  2. git add -A && git commit -m \"Quarterly refresh\" && git push",
+         "  1. Check it locally:  python -m http.server 8080 --bind 127.0.0.1   (open http://localhost:8080)",
+         f"  2. git add {' '.join(PAGE_PATHS)} && git commit -m \"Quarterly refresh\" && git push",
          "  3. Update the record count in README.md and the technical reference.")
 
 
@@ -190,7 +190,7 @@ def publish_submissions():
         label="Enrich industry/services for newly-approved submissions")
     if not generate_pages():
         return
-    git("add", "-A", "--", *PAGE_PATHS)
+    git("add", "--", *PAGE_PATHS)
     if git("diff", "--cached", "--quiet", "--", *PAGE_PATHS).returncode == 0:
         done("No page changes to commit.")
         return
